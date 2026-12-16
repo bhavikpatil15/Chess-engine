@@ -117,7 +117,7 @@ class ChessApp {
 
     // Under-Board Dock Controls
     document.getElementById("btn-takeback").addEventListener("click", () => this.takeback());
-    document.getElementById("btn-suggest").addEventListener("click", () => this.triggerAnalysis());
+    document.getElementById("btn-suggest").addEventListener("click", () => this.triggerAnalysis(true));
     document.getElementById("btn-flip").addEventListener("click", () => this.flipBoard());
     document.getElementById("btn-new-game").addEventListener("click", () => this.newGame());
     document.getElementById("btn-copy-fen").addEventListener("click", () => this.copyFen());
@@ -777,7 +777,17 @@ class ChessApp {
 
   // ---------- Engine Analysis & Arrow ----------
 
-  async triggerAnalysis() {
+  async triggerAnalysis(forceHint = false) {
+    if (this.mode !== "analyze" && !forceHint) {
+      this.currentAnalysis = null;
+      this.updateArrow();
+      if (this.snapshotMove) this.snapshotMove.textContent = "-";
+      if (this.candBestMove) this.candBestMove.textContent = "-";
+      if (this.candPvText) this.candPvText.textContent = "Hidden while playing vs Engine";
+      this.engineStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      return;
+    }
+
     if (this.analysisAbortCtrl) {
       this.analysisAbortCtrl.abort();
     }
