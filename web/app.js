@@ -27,6 +27,7 @@ class ChessApp {
     this.analysisAbortCtrl = null;
     this.currentAnalysis = null;
     this.isEngineThinking = false;
+    this.useLocalEngine = !["localhost", "127.0.0.1"].includes(window.location.hostname);
 
     // Clocks
     this.playerSeconds = 600;
@@ -282,12 +283,18 @@ class ChessApp {
       this.lastMove = null;
     }
 
+    if (this.useLocalEngine) {
+      this._loadPositionLocal(fen);
+      return;
+    }
+
     try {
       const res = await fetch("/api/legal_moves", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fen })
       });
+      if (!res.ok) throw new Error("API unavailable");
       const data = await res.json();
       if (data.error) {
         alert("Invalid FEN: " + data.error);
@@ -302,7 +309,35 @@ class ChessApp {
       this.triggerAnalysis();
       this.checkEngineTurn();
     } catch (err) {
-      console.error("Legal moves fetch error", err);
+      this.useLocalEngine = true;
+      this._loadPositionLocal(fen);
+    }
+  }
+
+  _loadPositionLocal(fen) {
+    try {
+      const b = new ClientBoard(fen);
+      const moves = b.legalMoves();
+      const checked = b.inCheck();
+      const kingPos = b.findKing(b.side);
+      const status = moves.length === 0 ? (checked ? "checkmate" : "stalemate") : "ongoing";
+      const data = {
+        fen: b.getFen(),
+        side_to_move: b.side,
+        legal_moves: moves.map(moveToStr),
+        in_check: checked,
+        check_square: checked && kingPos ? rcToSq(kingPos[0], kingPos[1]) : null,
+        status
+      };
+      this.legalMoves = data.legal_moves;
+      this.checkSquare = data.check_square;
+      this.isGameOver = data.status !== "ongoing";
+      this.updateStatus(data);
+      this.renderBoard();
+      this.triggerAnalysis();
+      this.checkEngineTurn();
+    } catch (e) {
+      alert("Invalid FEN: " + e.message);
     }
   }
 
@@ -538,12 +573,18 @@ class ChessApp {
     const moveStr = from + to + (promo || "");
     this.selectedSquare = null;
 
+    if (this.useLocalEngine) {
+      this._executeMoveLocal(from, to, promo);
+      return;
+    }
+
     try {
       const res = await fetch("/api/make_move", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fen: this.fen, move: moveStr })
       });
+      if (!res.ok) throw new Error("API unavailable");
       const data = await res.json();
       if (data.error) {
         console.error(data.error);
@@ -567,8 +608,28 @@ class ChessApp {
       this.loadPosition(data.new_fen, false);
       this.updateMoveList();
     } catch (err) {
-      console.error("Execute move failed", err);
+      this.useLocalEngine = true;
+      this._executeMoveLocal(from, to, promo);
     }
+  }
+
+  _executeMoveLocal(from, to, promo = null) {
+    const moveStr = from + to + (promo || "");
+    const b = new ClientBoard(this.fen);
+    const match = b.legalMoves().find((m) => moveToStr(m) === moveStr || (moveStr.length === 4 && moveToStr(m) === moveStr + "q"));
+    if (!match) return;
+    const isCapture = b.grid[match.tr][match.tc] !== "." || (b.grid[match.fr][match.fc].toUpperCase() === "P" && match.fc !== match.tc);
+    const nb = b.makeMove(match);
+    const newFen = nb.getFen();
+
+    if (isCapture) chessSound.playCapture();
+    else chessSound.playMove();
+
+    this.lastMove = moveToStr(match);
+    this.history.push({ fen: newFen, move: this.lastMove, isCapture });
+    this.historyIndex = this.history.length;
+    this.loadPosition(newFen, false);
+    this.updateMoveList();
   }
 
   async checkEngineTurn() {
@@ -583,6 +644,27 @@ class ChessApp {
     this.isEngineThinking = true;
     this.engineStatusDot.className = "w-2 h-2 rounded-full bg-primary animate-pulse";
     this.engineStatusText.textContent = "Engine is thinking...";
+
+    if (this.useLocalEngine) {
+      setTimeout(() => {
+        const res = clientSearchBestMove(this.fen, this.engineDepth);
+        if (res && res.best_move) {
+          const b = new ClientBoard(this.fen);
+          const match = b.legalMoves().find((m) => moveToStr(m) === res.best_move);
+          if (match) {
+            const nb = b.makeMove(match);
+            this.lastMove = res.best_move;
+            this.history.push({ fen: nb.getFen(), move: res.best_move });
+            this.historyIndex = this.history.length;
+            chessSound.playMove();
+            this.loadPosition(nb.getFen(), false);
+            this.updateMoveList();
+          }
+        }
+        this.isEngineThinking = false;
+      }, 60);
+      return;
+    }
 
     try {
       const res = await fetch("/api/engine_move", {
@@ -622,6 +704,19 @@ class ChessApp {
     this.analysisAbortCtrl = new AbortController();
 
     this.engineStatusDot.className = "w-2 h-2 rounded-full bg-primary animate-pulse";
+
+    if (this.useLocalEngine) {
+      setTimeout(() => {
+        const data = clientSearchBestMove(this.fen, this.engineDepth);
+        if (data) {
+          this.currentAnalysis = data;
+          this.updateAnalysisUI(data);
+          this.updateArrow();
+        }
+        this.engineStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      }, 20);
+      return;
+    }
 
     try {
       const res = await fetch("/api/analyze", {
