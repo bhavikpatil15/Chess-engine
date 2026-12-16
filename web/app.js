@@ -52,6 +52,7 @@ class ChessApp {
     this.headerDepth = document.getElementById("header-depth-indicator");
 
     // Evaluation Bar
+    this.evalBarTrack = document.getElementById("eval-bar-track");
     this.evalBarFill = document.getElementById("eval-bar-fill");
     this.evalBarPill = document.getElementById("eval-bar-pill");
 
@@ -478,6 +479,22 @@ class ChessApp {
         this.boardEl.appendChild(sqEl);
       }
     }
+
+    // Flip evaluation bar to match board orientation
+    if (this.evalBarTrack) {
+      if (this.orientation === "b") {
+        this.evalBarTrack.classList.remove("justify-end");
+        this.evalBarTrack.classList.add("justify-start");
+        this.evalBarFill.classList.remove("rounded-b-full");
+        this.evalBarFill.classList.add("rounded-t-full");
+      } else {
+        this.evalBarTrack.classList.remove("justify-start");
+        this.evalBarTrack.classList.add("justify-end");
+        this.evalBarFill.classList.remove("rounded-t-full");
+        this.evalBarFill.classList.add("rounded-b-full");
+      }
+    }
+    this.updateArrow();
   }
 
   isEnPassant(from, to) {
@@ -770,7 +787,13 @@ class ChessApp {
 
     if (this.useLocalEngine) {
       setTimeout(() => {
-        const data = clientSearchBestMove(this.fen, this.engineDepth);
+        if (this.isGameOver) {
+          this.currentAnalysis = null;
+          this.updateArrow();
+          this.engineStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+          return;
+        }
+        const data = clientSearchBestMove(this.fen, this.engineDepth, 1100);
         if (data) {
           this.currentAnalysis = data;
           this.updateAnalysisUI(data);
