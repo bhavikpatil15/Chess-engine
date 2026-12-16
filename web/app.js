@@ -447,9 +447,8 @@ class ChessApp {
         const pieceChar = grid[r][c];
         if (pieceChar !== ".") {
           const pieceEl = document.createElement("div");
-          pieceEl.className = "piece-img flex items-center justify-center";
+          pieceEl.className = "piece-img flex items-center justify-center touch-none";
           pieceEl.innerHTML = PIECE_SVGS[pieceChar] || "";
-          pieceEl.setAttribute("draggable", "true");
           this.bindPieceDrag(pieceEl, sqName);
           sqEl.appendChild(pieceEl);
         }
@@ -475,14 +474,6 @@ class ChessApp {
 
         // Event listeners
         sqEl.addEventListener("click", () => this.onSquareClick(sqName));
-        sqEl.addEventListener("dragover", (e) => e.preventDefault());
-        sqEl.addEventListener("drop", (e) => {
-          e.preventDefault();
-          const fromSq = e.dataTransfer.getData("text/plain");
-          if (fromSq && fromSq !== sqName) {
-            this.handleMoveAttempt(fromSq, sqName);
-          }
-        });
 
         this.boardEl.appendChild(sqEl);
       }
@@ -495,10 +486,82 @@ class ChessApp {
   }
 
   bindPieceDrag(pieceEl, square) {
-    pieceEl.addEventListener("dragstart", (e) => {
-      e.dataTransfer.setData("text/plain", square);
+    pieceEl.addEventListener("pointerdown", (e) => {
+      if (this.isGameOver || e.button !== 0) return;
+      const side = this.fen.split(" ")[1];
+      const isPlayerTurn =
+        this.mode === "analyze" ||
+        (this.mode === "play_white" && side === "w") ||
+        (this.mode === "play_black" && side === "b");
+      if (!isPlayerTurn) return;
+
+      // Check if piece belongs to side to move
+      const hasMovesFromHere = this.legalMoves.some((m) => m.startsWith(square));
+      if (!hasMovesFromHere) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = pieceEl.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let isDragging = false;
+
+      // Highlight legal targets immediately
       this.selectedSquare = square;
-      this.renderBoard();
+
+      const clone = pieceEl.cloneNode(true);
+      clone.style.position = "fixed";
+      clone.style.width = `${rect.width * 1.1}px`;
+      clone.style.height = `${rect.height * 1.1}px`;
+      clone.style.left = `${e.clientX - (rect.width * 1.1) / 2}px`;
+      clone.style.top = `${e.clientY - (rect.height * 1.1) / 2}px`;
+      clone.style.zIndex = "9999";
+      clone.style.pointerEvents = "none";
+      clone.style.filter = "drop-shadow(0 8px 16px rgba(0,0,0,0.5))";
+
+      const onPointerMove = (ev) => {
+        if (!isDragging && (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 4)) {
+          isDragging = true;
+          pieceEl.style.opacity = "0.25";
+          document.body.appendChild(clone);
+        }
+        if (isDragging) {
+          clone.style.left = `${ev.clientX - (rect.width * 1.1) / 2}px`;
+          clone.style.top = `${ev.clientY - (rect.height * 1.1) / 2}px`;
+        }
+      };
+
+      const onPointerUp = (ev) => {
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        if (clone.parentNode) clone.parentNode.removeChild(clone);
+        pieceEl.style.opacity = "1";
+
+        if (isDragging) {
+          const boardRect = this.boardEl.getBoundingClientRect();
+          const relX = ev.clientX - boardRect.left;
+          const relY = ev.clientY - boardRect.top;
+          if (relX >= 0 && relX < boardRect.width && relY >= 0 && relY < boardRect.height) {
+            const colIdx = Math.floor((relX / boardRect.width) * 8);
+            const rowIdx = Math.floor((relY / boardRect.height) * 8);
+            const r = this.orientation === "w" ? rowIdx : 7 - rowIdx;
+            const c = this.orientation === "w" ? colIdx : 7 - colIdx;
+            const targetSq = "abcdefgh"[c] + (8 - r);
+            if (targetSq !== square) {
+              this.handleMoveAttempt(square, targetSq);
+              return;
+            }
+          }
+          this.renderBoard();
+        } else {
+          // Was a click, not a drag: toggle/select square
+          this.renderBoard();
+        }
+      };
+
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
     });
   }
 
