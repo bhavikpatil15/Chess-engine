@@ -15,12 +15,9 @@ Coordinates are (row, col) as in board.py: row 0 = rank 8, col 0 = file a.
 from board import (
     Board, EMPTY, WHITE, BLACK,
     color_of, coords_to_square, square_to_coords,
+    KNIGHT_OFFSETS, KING_OFFSETS, BISHOP_DIRS, ROOK_DIRS,
+    is_square_attacked_grid,
 )
-
-KNIGHT_OFFSETS = [(-2, -1), (-2, 1), (-1, -2), (-1, 2), (1, -2), (1, 2), (2, -1), (2, 1)]
-KING_OFFSETS = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
-BISHOP_DIRS = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
-ROOK_DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 
 
 def opponent(color):
@@ -53,44 +50,7 @@ class Move:
 
 def is_square_attacked(board, row, col, by_color):
     """Is (row, col) attacked by any piece of `by_color`?"""
-    grid = board.grid
-    white = by_color == WHITE
-
-    # Pawns: a white pawn attacks diagonally "up" (towards row 0), so it
-    # would be standing one row below the target square. Black is mirrored.
-    pawn = "P" if white else "p"
-    pr = row + 1 if white else row - 1
-    if 0 <= pr < 8:
-        for dc in (-1, 1):
-            c = col + dc
-            if 0 <= c < 8 and grid[pr][c] == pawn:
-                return True
-
-    knight = "N" if white else "n"
-    for dr, dc in KNIGHT_OFFSETS:
-        r, c = row + dr, col + dc
-        if 0 <= r < 8 and 0 <= c < 8 and grid[r][c] == knight:
-            return True
-
-    king = "K" if white else "k"
-    for dr, dc in KING_OFFSETS:
-        r, c = row + dr, col + dc
-        if 0 <= r < 8 and 0 <= c < 8 and grid[r][c] == king:
-            return True
-
-    bishop, rook, queen = ("B", "R", "Q") if white else ("b", "r", "q")
-    for directions, slider in ((BISHOP_DIRS, bishop), (ROOK_DIRS, rook)):
-        for dr, dc in directions:
-            r, c = row + dr, col + dc
-            while 0 <= r < 8 and 0 <= c < 8:
-                piece = grid[r][c]
-                if piece != EMPTY:
-                    if piece == slider or piece == queen:
-                        return True
-                    break
-                r += dr
-                c += dc
-    return False
+    return is_square_attacked_grid(board.grid, row, col, by_color)
 
 
 def in_check(board, color=None):
@@ -228,8 +188,8 @@ def make_move(board, move):
     # En passant: pawn moved diagonally onto an empty square.
     # The captured pawn sits beside us, on the row we started from.
     if kind == "P" and fc != tc and captured == EMPTY:
+        captured = g[fr][tc]
         g[fr][tc] = EMPTY
-        captured = "p"  # just marks "something was captured" for the clock
 
     # Promotion
     if move.promotion:
@@ -256,11 +216,14 @@ def make_move(board, move):
     if kind == "P" and abs(tr - fr) == 2:
         new.en_passant = coords_to_square((fr + tr) // 2, fc)
 
-    # Clocks and turn
+    # Clocks, metadata, and turn
+    new.last_captured = None if captured == EMPTY else captured
+    new.last_promotion = move.promotion
     new.halfmove_clock = 0 if (kind == "P" or captured != EMPTY) else board.halfmove_clock + 1
     if color == BLACK:
         new.fullmove_number += 1
     new.side_to_move = opponent(color)
+    new.repetition_history.append(new.position_key())
     return new
 
 
@@ -288,11 +251,102 @@ def parse_move(board, text):
     return None
 
 
+def is_insufficient_material(board):
+    """
+    Return True for dead-material draws:
+    - K vs K
+    - K+N vs K or K vs K+N
+    - K+B vs K or K vs K+B
+    - K+B vs K+B with bishops on the same square colour
+    (Two knights vs lone king is NOT automatically declared a draw.)
+    """
+    minors = []
+    bishop_colors = []
+    for r in range(8):
+        for c in range(8):
+            p = board.grid[r][c]
+            if p == EMPTY:
+                continue
+            kind = p.upper()
+            if kind in ("P", "R", "Q"):
+                return False
+            if kind in ("N", "B"):
+                minors.append(p)
+                if kind == "B":
+                    bishop_colors.append((r + c) % 2)
+    if len(minors) == 0:
+        return True
+    if len(minors) == 1:
+        return True
+    if len(minors) == 2 and len(bishop_colors) == 2 and bishop_colors[0] == bishop_colors[1]:
+        # Only if one bishop per side (K+B vs K+B on same colour)
+        if minors[0].isupper() != minors[1].isupper():
+            return True
+    return False
+
+
+def is_fivefold_repetition(board):
+    """Automatic draw if the current position has occurred at least 5 times."""
+    key = board.position_key()
+    return board.repetition_history.count(key) >= 5
+
+
+def is_seventyfive_move_rule(board):
+    """Automatic draw if 75 full moves (150 halfmoves) have passed without pawn move or capture."""
+    return board.halfmove_clock >= 150
+
+
+def can_claim_threefold_repetition(board, move=None):
+    """
+    Return True if the side to move can claim a draw by threefold repetition
+    (either now, or after playing the intended legal `move`).
+    """
+    if move is not None:
+        if move not in legal_moves(board):
+            return False
+        nb = make_move(board, move)
+        return nb.repetition_history.count(nb.position_key()) >= 3
+    return board.repetition_history.count(board.position_key()) >= 3
+
+
+def can_claim_fifty_moves(board, move=None):
+    """
+    Return True if the side to move can claim a draw by the 50-move rule
+    (either now, or after playing the intended legal `move`).
+    """
+    if move is not None:
+        if move not in legal_moves(board):
+            return False
+        nb = make_move(board, move)
+        if not legal_moves(nb) and in_check(nb):
+            return False  # checkmate takes precedence
+        return nb.halfmove_clock >= 100
+    if not legal_moves(board) and in_check(board):
+        return False
+    return board.halfmove_clock >= 100
+
+
+def can_claim_draw(board, move=None):
+    """Return True if a draw can be claimed by 50-move rule or threefold repetition."""
+    return can_claim_fifty_moves(board, move) or can_claim_threefold_repetition(board, move)
+
+
 def game_status(board):
-    """'checkmate', 'stalemate', or 'ongoing' (draw-by-rule checks come later)."""
-    if legal_moves(board):
-        return "ongoing"
-    return "checkmate" if in_check(board) else "stalemate"
+    """
+    Return terminal game state or 'ongoing':
+    'checkmate', 'stalemate', 'fivefold_repetition',
+    'seventyfive_move_rule', 'insufficient_material', or 'ongoing'.
+    Checkmate always takes precedence over automatic move-count/repetition draws.
+    """
+    if not legal_moves(board):
+        return "checkmate" if in_check(board) else "stalemate"
+    if is_fivefold_repetition(board):
+        return "fivefold_repetition"
+    if is_seventyfive_move_rule(board):
+        return "seventyfive_move_rule"
+    if is_insufficient_material(board):
+        return "insufficient_material"
+    return "ongoing"
 
 
 # ---------- perft: the standard test for move generators ----------
