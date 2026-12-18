@@ -1146,10 +1146,12 @@ class ChessApp {
   }
 
   parseAndLoadPGN(pgnText) {
-    // Strip headers [Event "..."], comments {...}, and move numbers 1. / 1...
+    // Strip headers [Event "..."], comments {...}, variations (...), NAGs ($1), and move numbers
     const cleaned = pgnText
       .replace(/\[[^\]]*\]/g, " ")
       .replace(/\{[^}]*\}/g, " ")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\$\d+/g, " ")
       .replace(/\d+\.+/g, " ")
       .replace(/\b(1-0|0-1|1\/2-1\/2|\*)\b/g, " ")
       .trim();
