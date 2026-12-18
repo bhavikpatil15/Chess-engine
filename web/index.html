@@ -276,6 +276,10 @@
                 <button id="btn-copy-fen" class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-all border border-[#2d3139]/30" title="Copy FEN" type="button">
                   <span class="material-symbols-outlined text-[16px]">content_copy</span>
                 </button>
+                <button id="btn-setup-pos" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface border border-[#2d3139]/40 transition-all active:scale-95 text-[12px] font-semibold" title="Setup Custom Position" type="button">
+                  <span class="material-symbols-outlined text-[16px]">grid_on</span>
+                  <span>Setup</span>
+                </button>
                 <button id="btn-import-pgn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/40 transition-all active:scale-95 text-[12px] font-bold" title="Import or Export PGN" type="button">
                   <span class="material-symbols-outlined text-[16px]">upload_file</span>
                   <span>Import PGN</span>
@@ -291,6 +295,28 @@
           <!-- Right Column: Companion Analysis & Config (5 cols) -->
           <div class="xl:col-span-5 flex flex-col gap-4">
             
+            <!-- Card 0: Board Setup Editor (Hidden unless in Setup mode) -->
+            <div id="setup-panel" class="hidden w-full bg-surface-container-low rounded-2xl p-4 shadow-lg flex-col gap-3 border border-primary/40">
+              <div class="flex items-center justify-between">
+                <span class="font-headline-md text-[15px] font-bold text-primary flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px]">grid_on</span>
+                  Setup Position
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <button id="btn-setup-clear" class="px-2 py-1 rounded bg-surface-container hover:bg-surface-container-high text-[11px] font-semibold text-on-surface-variant" type="button">Clear</button>
+                  <button id="btn-setup-start" class="px-2 py-1 rounded bg-surface-container hover:bg-surface-container-high text-[11px] font-semibold text-on-surface-variant" type="button">Start Pos</button>
+                </div>
+              </div>
+              <div id="setup-palette" class="grid grid-cols-7 gap-1.5"></div>
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <div class="flex items-center gap-1 bg-surface-container-lowest p-1 rounded-lg border border-[#2d3139]/40">
+                  <button id="btn-setup-turn-w" class="px-2.5 py-1 rounded bg-surface-container text-primary text-[11px] font-bold" type="button">White to move</button>
+                  <button id="btn-setup-turn-b" class="px-2.5 py-1 rounded text-on-surface-variant text-[11px] font-semibold" type="button">Black to move</button>
+                </div>
+                <button id="btn-setup-load" class="px-4 py-1.5 rounded-lg bg-primary-container text-on-primary-container hover:brightness-110 text-[12px] font-bold" type="button">Load Position</button>
+              </div>
+            </div>
+
             <!-- Card 1: Match Config & Engine Strength Slider -->
             <div class="w-full bg-surface-container-low rounded-2xl p-4 shadow-lg flex flex-col gap-4 border border-[#2d3139]/30">
               <div class="flex items-center justify-between">

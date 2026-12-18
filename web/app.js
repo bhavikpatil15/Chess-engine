@@ -93,6 +93,10 @@ class ChessApp {
     this.fenInput = document.getElementById("fen-input-text");
     this.pgnModal = document.getElementById("pgn-modal");
     this.pgnTextarea = document.getElementById("pgn-textarea");
+    this.setupPanel = document.getElementById("setup-panel");
+    this.setupPalette = document.getElementById("setup-palette");
+    this.setupBrush = "P";
+    this.setupTurn = "w";
   }
 
   bindEvents() {
@@ -160,6 +164,22 @@ class ChessApp {
         this.closeFenModal();
       }
     });
+
+    // Setup Position Editor
+    document.getElementById("btn-setup-pos").addEventListener("click", () => this.enterSetupMode());
+    document.getElementById("btn-setup-clear").addEventListener("click", () => {
+      this.fen = `8/8/8/8/8/8/8/8 ${this.setupTurn} - - 0 1`;
+      this.renderBoard();
+      this.updateSetupEvalBar();
+    });
+    document.getElementById("btn-setup-start").addEventListener("click", () => {
+      this.fen = START_FEN;
+      this.renderBoard();
+      this.updateSetupEvalBar();
+    });
+    document.getElementById("btn-setup-turn-w").addEventListener("click", () => this.setSetupTurn("w"));
+    document.getElementById("btn-setup-turn-b").addEventListener("click", () => this.setSetupTurn("b"));
+    document.getElementById("btn-setup-load").addEventListener("click", () => this.loadSetupPosition());
 
     // PGN Import / Export Modal
     document.getElementById("btn-import-pgn").addEventListener("click", () => this.openPgnModal());
@@ -631,6 +651,10 @@ class ChessApp {
   }
 
   onSquareClick(sq) {
+    if (this.mode === "setup") {
+      this.applySetupBrush(sq);
+      return;
+    }
     if (this.isGameOver) return;
     const side = this.fen.split(" ")[1];
 
@@ -1117,6 +1141,126 @@ class ChessApp {
   closePromoModal() {
     this.promoModal.classList.add("hidden");
     this.promoModal.classList.remove("flex");
+  }
+
+  enterSetupMode() {
+    this.mode = "setup";
+    this.selectedSquare = null;
+    this.legalMoves = [];
+    this.isGameOver = false;
+    if (this.setupPanel) {
+      this.setupPanel.classList.remove("hidden");
+      this.setupPanel.classList.add("flex");
+    }
+    this.renderSetupPalette();
+    this.renderBoard();
+    this.updateSetupEvalBar();
+    this.engineStatusText.textContent = "Setup Mode: Click squares to place pieces";
+  }
+
+  setSetupTurn(turn) {
+    this.setupTurn = turn;
+    const btnW = document.getElementById("btn-setup-turn-w");
+    const btnB = document.getElementById("btn-setup-turn-b");
+    if (turn === "w") {
+      btnW.className = "px-2.5 py-1 rounded bg-surface-container text-primary text-[11px] font-bold";
+      btnB.className = "px-2.5 py-1 rounded text-on-surface-variant text-[11px] font-semibold";
+    } else {
+      btnW.className = "px-2.5 py-1 rounded text-on-surface-variant text-[11px] font-semibold";
+      btnB.className = "px-2.5 py-1 rounded bg-surface-container text-primary text-[11px] font-bold";
+    }
+    const parts = this.fen.split(" ");
+    parts[1] = turn;
+    this.fen = parts.join(" ");
+    this.updateSetupEvalBar();
+  }
+
+  renderSetupPalette() {
+    if (!this.setupPalette) return;
+    const items = ["K", "Q", "R", "B", "N", "P", ".", "k", "q", "r", "b", "n", "p", "."];
+    this.setupPalette.innerHTML = "";
+    items.forEach((p, idx) => {
+      if (idx === 13) return; // only need 1 eraser
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const active = this.setupBrush === p;
+      btn.className = `h-10 rounded-lg flex items-center justify-center border transition-all ${
+        active ? "bg-primary/20 border-primary" : "bg-surface-container border-[#2d3139]/40 hover:bg-surface-container-high"
+      }`;
+      if (p === ".") {
+        btn.innerHTML = `<span class="text-[14px] font-bold text-red-400">✕</span>`;
+        btn.title = "Eraser (Remove Piece)";
+      } else {
+        btn.innerHTML = `<div class="w-7 h-7">${PIECE_SVGS[p]}</div>`;
+        btn.title = `Place ${p}`;
+      }
+      btn.addEventListener("click", () => {
+        this.setupBrush = p;
+        this.renderSetupPalette();
+      });
+      this.setupPalette.appendChild(btn);
+    });
+  }
+
+  applySetupBrush(sq) {
+    const ranks = this.fen.split(" ")[0].split("/");
+    const grid = [];
+    for (let r = 0; r < 8; r++) {
+      const row = [];
+      for (const ch of ranks[r]) {
+        if (ch >= "1" && ch <= "8") {
+          for (let i = 0; i < parseInt(ch, 10); i++) row.push(".");
+        } else {
+          row.push(ch);
+        }
+      }
+      grid.push(row);
+    }
+    const [r, c] = sqToRC(sq);
+    grid[r][c] = this.setupBrush;
+    const newRanks = grid.map((row) => {
+      let s = "", empty = 0;
+      for (const ch of row) {
+        if (ch === ".") empty++;
+        else { if (empty) { s += empty; empty = 0; } s += ch; }
+      }
+      if (empty) s += empty;
+      return s;
+    });
+    this.fen = `${newRanks.join("/")} ${this.setupTurn} - - 0 1`;
+    this.renderBoard();
+    this.updateSetupEvalBar();
+  }
+
+  updateSetupEvalBar() {
+    try {
+      const b = new ClientBoard(this.fen);
+      const raw = b.evaluate();
+      const whiteCp = b.side === "w" ? raw : -raw;
+      const pct = Math.max(4, Math.min(96, 50 + (whiteCp / (Math.abs(whiteCp) + 400)) * 50));
+      if (this.evalBarFill) this.evalBarFill.style.height = `${pct}%`;
+      const txt = (whiteCp >= 0 ? "+" : "") + (whiteCp / 100).toFixed(2);
+      if (this.evalBarPill) this.evalBarPill.textContent = txt;
+      if (this.snapshotEval) this.snapshotEval.textContent = txt;
+    } catch (_) {}
+  }
+
+  loadSetupPosition() {
+    try {
+      const b = new ClientBoard(this.fen);
+      if (!b.findKing("w") || !b.findKing("b")) {
+        alert("Position must have both a White King and a Black King.");
+        return;
+      }
+      if (this.setupPanel) {
+        this.setupPanel.classList.add("hidden");
+        this.setupPanel.classList.remove("flex");
+      }
+      this.setMode("analyze");
+      this.loadPosition(b.getFen(), true);
+    } catch (e) {
+      alert("Invalid setup position: " + e.message);
+    }
   }
 
   openPgnModal() {
