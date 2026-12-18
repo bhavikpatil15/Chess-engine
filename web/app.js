@@ -91,6 +91,8 @@ class ChessApp {
     this.promoModal = document.getElementById("promo-modal");
     this.fenModal = document.getElementById("fen-modal");
     this.fenInput = document.getElementById("fen-input-text");
+    this.pgnModal = document.getElementById("pgn-modal");
+    this.pgnTextarea = document.getElementById("pgn-textarea");
   }
 
   bindEvents() {
@@ -156,6 +158,24 @@ class ChessApp {
       if (val) {
         this.loadPosition(val, true);
         this.closeFenModal();
+      }
+    });
+
+    // PGN Import / Export Modal
+    document.getElementById("btn-import-pgn").addEventListener("click", () => this.openPgnModal());
+    document.getElementById("btn-pgn-close").addEventListener("click", () => this.closePgnModal());
+    document.getElementById("btn-pgn-copy").addEventListener("click", () => {
+      navigator.clipboard.writeText(this.exportPGN());
+      const btn = document.getElementById("btn-pgn-copy");
+      const orig = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => (btn.textContent = orig), 1500);
+    });
+    document.getElementById("btn-pgn-load").addEventListener("click", () => {
+      const text = this.pgnTextarea.value.trim();
+      if (text) {
+        this.parseAndLoadPGN(text);
+        this.closePgnModal();
       }
     });
 
@@ -1097,6 +1117,127 @@ class ChessApp {
   closePromoModal() {
     this.promoModal.classList.add("hidden");
     this.promoModal.classList.remove("flex");
+  }
+
+  openPgnModal() {
+    if (this.pgnTextarea) this.pgnTextarea.value = this.exportPGN();
+    if (this.pgnModal) {
+      this.pgnModal.classList.remove("hidden");
+      this.pgnModal.classList.add("flex");
+    }
+  }
+
+  closePgnModal() {
+    if (this.pgnModal) {
+      this.pgnModal.classList.add("hidden");
+      this.pgnModal.classList.remove("flex");
+    }
+  }
+
+  exportPGN() {
+    const out = [];
+    for (let i = 0; i < this.history.length; i += 2) {
+      const num = Math.floor(i / 2) + 1;
+      const w = this.history[i].move;
+      const b = this.history[i + 1] ? " " + this.history[i + 1].move : "";
+      out.push(`${num}. ${w}${b}`);
+    }
+    return out.join(" ");
+  }
+
+  parseAndLoadPGN(pgnText) {
+    // Strip headers [Event "..."], comments {...}, and move numbers 1. / 1...
+    const cleaned = pgnText
+      .replace(/\[[^\]]*\]/g, " ")
+      .replace(/\{[^}]*\}/g, " ")
+      .replace(/\d+\.+/g, " ")
+      .replace(/\b(1-0|0-1|1\/2-1\/2|\*)\b/g, " ")
+      .trim();
+    const tokens = cleaned.split(/\s+/).filter(Boolean);
+
+    let b = new ClientBoard(START_FEN);
+    const newHistory = [];
+    const newCounts = {};
+    const initKey = b.getFen().split(" ").slice(0, 4).join(" ");
+    newCounts[initKey] = 1;
+
+    for (const rawTok of tokens) {
+      const tok = rawTok.replace(/[+#!?]+$/g, "");
+      const legal = b.legalMoves();
+      let matched = null;
+
+      if (tok === "O-O" || tok === "0-0") {
+        const r = b.side === "w" ? 7 : 0;
+        matched = legal.find((m) => m.fr === r && m.fc === 4 && m.tr === r && m.tc === 6);
+      } else if (tok === "O-O-O" || tok === "0-0-0") {
+        const r = b.side === "w" ? 7 : 0;
+        matched = legal.find((m) => m.fr === r && m.fc === 4 && m.tr === r && m.tc === 2);
+      } else if (/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(tok)) {
+        matched = legal.find((m) => moveToStr(m) === tok);
+      } else {
+        // Standard Algebraic Notation (SAN)
+        let san = tok;
+        let promo = null;
+        const eqIdx = san.indexOf("=");
+        if (eqIdx !== -1) {
+          promo = san.slice(eqIdx + 1).toLowerCase();
+          san = san.slice(0, eqIdx);
+        }
+        const destSq = san.slice(-2);
+        if (!/^[a-h][1-8]$/.test(destSq)) continue;
+        const [tr, tc] = sqToRC(destSq);
+        let rest = san.slice(0, -2).replace("x", "");
+        let pieceKind = "P";
+        if (rest.length > 0 && "KQRBN".includes(rest[0])) {
+          pieceKind = rest[0];
+          rest = rest.slice(1);
+        }
+        const candidates = legal.filter((m) => {
+          if (m.tr !== tr || m.tc !== tc) return false;
+          if (b.grid[m.fr][m.fc].toUpperCase() !== pieceKind) return false;
+          if (promo && m.promo !== promo) return false;
+          if (!promo && m.promo) return false;
+          if (rest.length === 1) {
+            if ("abcdefgh".includes(rest)) return "abcdefgh"[m.fc] === rest;
+            if ("12345678".includes(rest)) return String(8 - m.fr) === rest;
+          } else if (rest.length === 2) {
+            return rcToSq(m.fr, m.fc) === rest;
+          }
+          return true;
+        });
+        if (candidates.length > 0) matched = candidates[0];
+      }
+
+      if (!matched) break;
+      const prevEval = b.evaluate();
+      const prevWhiteCp = b.side === "w" ? prevEval : -prevEval;
+      const nb = b.makeMove(matched);
+      const newEval = nb.evaluate();
+      const newWhiteCp = nb.side === "w" ? newEval : -newEval;
+      const cpLoss = Math.max(0, b.side === "w" ? (prevWhiteCp - newWhiteCp) : (newWhiteCp - prevWhiteCp));
+      const badge = cpLoss <= 15 ? "★" : cpLoss <= 35 ? "✓" : cpLoss <= 85 ? "?!" : cpLoss <= 200 ? "?" : "??";
+
+      const key = nb.getFen().split(" ").slice(0, 4).join(" ");
+      newCounts[key] = (newCounts[key] || 0) + 1;
+
+      newHistory.push({
+        fen: nb.getFen(),
+        move: moveToStr(matched),
+        badge,
+        cpLoss,
+        whiteCp: newWhiteCp
+      });
+      b = nb;
+    }
+
+    this.setMode("analyze");
+    this.history = newHistory;
+    this.historyIndex = newHistory.length;
+    this.positionCounts = newCounts;
+    this.lastMove = newHistory.length ? newHistory[newHistory.length - 1].move : null;
+    this.loadPosition(b.getFen(), false);
+    this.updateMoveList();
+    this.updateEvalGraphAndAccuracy();
   }
 
   openFenModal() {

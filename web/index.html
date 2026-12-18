@@ -274,6 +274,10 @@
                 <button id="btn-copy-fen" class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-all border border-[#2d3139]/30" title="Copy FEN" type="button">
                   <span class="material-symbols-outlined text-[16px]">content_copy</span>
                 </button>
+                <button id="btn-import-pgn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/40 transition-all active:scale-95 text-[12px] font-bold" title="Import or Export PGN" type="button">
+                  <span class="material-symbols-outlined text-[16px]">upload_file</span>
+                  <span>Import PGN</span>
+                </button>
                 <button id="btn-new-game" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-all active:scale-95 text-[12px] font-semibold border border-[#2d3139]/30" type="button">
                   <span class="material-symbols-outlined text-[16px]">restart_alt</span>
                   <span>New Game</span>
@@ -463,6 +467,25 @@
         <button id="btn-fen-copy-clip" class="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-[12px] font-semibold border border-[#2d3139]">Copy FEN</button>
         <button id="btn-fen-load-pos" class="px-3 py-1.5 rounded-lg bg-primary-container text-on-primary-container hover:brightness-110 text-[12px] font-bold">Load Position</button>
         <button id="btn-fen-close-modal" class="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-[12px]">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PGN Import / Export Modal -->
+  <div id="pgn-modal" class="fixed inset-0 bg-black/75 backdrop-blur-md hidden items-center justify-center z-50">
+    <div class="bg-surface-container-low border border-[#2d3139] p-6 rounded-2xl max-w-lg w-full flex flex-col gap-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-[17px] font-bold text-on-surface font-headline-md flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">upload_file</span>
+          Import / Export PGN Game
+        </h3>
+        <button id="btn-pgn-close" class="text-on-surface-variant hover:text-on-surface text-[18px]" type="button">&times;</button>
+      </div>
+      <p class="text-[12px] text-on-surface-variant">Paste any PGN from Chess.com or Lichess to analyze the full game, or copy your current game's PGN:</p>
+      <textarea id="pgn-textarea" rows="6" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6..." class="w-full bg-surface-container px-3 py-2 rounded-lg border border-[#2d3139] font-mono-notation text-[12px] text-on-surface focus:outline-none focus:border-primary resize-none" spellcheck="false"></textarea>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="btn-pgn-copy" class="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-[12px] font-semibold border border-[#2d3139]" type="button">Copy PGN</button>
+        <button id="btn-pgn-load" class="px-4 py-1.5 rounded-lg bg-primary-container text-on-primary-container hover:brightness-110 text-[12px] font-bold" type="button">Analyze PGN</button>
       </div>
     </div>
   </div>
