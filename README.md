@@ -2,7 +2,7 @@
 
 A fully functional chess engine written from scratch in pure Python — no chess libraries, no external dependencies. Comes with both a **command-line interface** and a **modern browser-based UI** powered by a lightweight built-in web server.
 
-🌐 **Live Demo:** [chess.cosmocom.in](https://chess.cosmocom.in/)
+> 🌐 **Live Demo:** [**https://chess.cosmocom.in/**](https://chess.cosmocom.in/)
 
 ---
 
