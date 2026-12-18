@@ -1243,7 +1243,8 @@ class ChessApp {
   }
 
   openFenModal() {
-    this.fenInput.value = this.fen;
+    this.fenInput.value = "";
+    this.fenInput.placeholder = "Paste your FEN string here...";
     this.fenModal.classList.remove("hidden");
     this.fenModal.classList.add("flex");
   }
