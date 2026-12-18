@@ -14,6 +14,7 @@ class ChessApp {
     this.mode = "play_white"; // 'play_white', 'play_black', 'analyze'
     this.history = []; // [{ fen, move, san, isCapture, eval }]
     this.historyIndex = 0;
+    this.positionCounts = {};
     this.legalMoves = [];
     this.selectedSquare = null;
     this.pendingMove = null;
@@ -214,6 +215,7 @@ class ChessApp {
   newGame() {
     this.history = [];
     this.historyIndex = 0;
+    this.positionCounts = {};
     this.lastMove = null;
     this.playerSeconds = 600;
     this.opponentSeconds = 600;
@@ -321,7 +323,20 @@ class ChessApp {
       const moves = b.legalMoves();
       const checked = b.inCheck();
       const kingPos = b.findKing(b.side);
-      const status = moves.length === 0 ? (checked ? "checkmate" : "stalemate") : "ongoing";
+
+      // Track repetition count using first 4 FEN fields (placement, side, castling, ep)
+      const posKey = b.getFen().split(" ").slice(0, 4).join(" ");
+      this.positionCounts[posKey] = (this.positionCounts[posKey] || 0) + 1;
+
+      let status = "ongoing";
+      if (moves.length === 0) {
+        status = checked ? "checkmate" : "stalemate";
+      } else if (this.positionCounts[posKey] >= 3) {
+        status = "threefold_repetition";
+      } else if (b.halfmove >= 100) {
+        status = "fifty_move_rule";
+      }
+
       const data = {
         fen: b.getFen(),
         side_to_move: b.side,
@@ -359,6 +374,14 @@ class ChessApp {
       chessSound.playGameEnd();
     } else if (data.status === "stalemate") {
       this.engineStatusText.textContent = "Draw by Stalemate";
+      this.engineStatusDot.className = "w-2 h-2 rounded-full bg-amber-400";
+      chessSound.playGameEnd();
+    } else if (data.status === "threefold_repetition") {
+      this.engineStatusText.textContent = "Draw by Threefold Repetition";
+      this.engineStatusDot.className = "w-2 h-2 rounded-full bg-amber-400";
+      chessSound.playGameEnd();
+    } else if (data.status === "fifty_move_rule") {
+      this.engineStatusText.textContent = "Draw by 50-Move Rule";
       this.engineStatusDot.className = "w-2 h-2 rounded-full bg-amber-400";
       chessSound.playGameEnd();
     } else if (data.in_check) {
