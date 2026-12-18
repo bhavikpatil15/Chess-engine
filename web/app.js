@@ -1099,7 +1099,7 @@ class ChessApp {
     }
 
     const logContainer = document.getElementById("moves-log-container");
-    if (logContainer) logContainer.scrollTop = logContainer.scrollHeight;
+    if (logContainer && this.historyIndex <= 2) logContainer.scrollTop = 0;
   }
 
   // ---------- Modals ----------
