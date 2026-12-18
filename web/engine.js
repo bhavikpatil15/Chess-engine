@@ -666,3 +666,39 @@ function clientSearchBestMove(fen, maxDepth = 6, timeLimitMs = 1100) {
     side_to_move: board.side
   };
 }
+
+function clientSearchMultiPV(fen, maxDepth = 4, timeLimitMs = 900, numLines = 3) {
+  const board = new ClientBoard(fen);
+  const legal = board.legalMoves();
+  if (legal.length === 0) return [];
+
+  const start = performance.now();
+  const stats = { nodes: 0, deadline: start + timeLimitMs };
+  const depth = Math.min(maxDepth, 4);
+  const results = [];
+
+  for (const m of orderClientMoves(board, legal.slice())) {
+    if (performance.now() > stats.deadline && results.length >= 1) break;
+    try {
+      const nb = board.makeMove(m);
+      const score = -clientNegamax(nb, depth - 1, -999999, 999999, 1, stats);
+      const whiteScore = board.side === "w" ? score : -score;
+      let evalText;
+      if (Math.abs(score) > MATE_SCORE - 1000) {
+        const mateIn = Math.max(1, Math.ceil((MATE_SCORE - Math.abs(score)) / 2));
+        evalText = whiteScore > 0 ? `M${mateIn}` : `-M${mateIn}`;
+      } else {
+        const num = whiteScore / 100;
+        evalText = (num >= 0 ? "+" : "") + num.toFixed(2);
+      }
+      const pv = [moveToStr(m), ...getClientPV(nb, 4)];
+      results.push({ move: moveToStr(m), score, white_score: whiteScore, evalText, pv });
+    } catch (e) {
+      if (e === "TIME_UP") break;
+      throw e;
+    }
+  }
+
+  results.sort((a, b) => b.score - a.score);
+  return results.slice(0, numLines);
+}

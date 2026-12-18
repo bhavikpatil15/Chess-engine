@@ -68,6 +68,11 @@ class ChessApp {
     this.candBestMove = document.getElementById("cand-best-move");
     this.candBestScore = document.getElementById("cand-best-score");
     this.candPvText = document.getElementById("cand-pv-text");
+    this.multiPvList = document.getElementById("multi-pv-list");
+    this.evalGraphLine = document.getElementById("eval-graph-line");
+    this.evalGraphArea = document.getElementById("eval-graph-area");
+    this.accWhiteEl = document.getElementById("acc-white");
+    this.accBlackEl = document.getElementById("acc-black");
     this.telemetrySpeed = document.getElementById("telemetry-speed");
     this.telemetryNodes = document.getElementById("telemetry-nodes");
     this.npsLiveBadge = document.getElementById("nps-live-badge");
@@ -728,11 +733,41 @@ class ChessApp {
     if (isCapture) chessSound.playCapture();
     else chessSound.playMove();
 
+    // Classify move quality based on centipawn loss vs previous eval
+    let badge = "";
+    let cpLoss = 0;
+    if (this.currentAnalysis && this.currentAnalysis.eval) {
+      const prevWhiteCp = this.currentAnalysis.eval.white_score || 0;
+      const newEval = new ClientBoard(newFen).evaluate();
+      const moverWasWhite = b.side === "w";
+      const newWhiteCp = moverWasWhite ? -newEval : newEval;
+      cpLoss = moverWasWhite ? (prevWhiteCp - newWhiteCp) : (newWhiteCp - prevWhiteCp);
+      if (moveToStr(match) === this.currentAnalysis.best_move) {
+        badge = "★";
+      } else if (cpLoss <= 25) {
+        badge = "✓";
+      } else if (cpLoss <= 80) {
+        badge = "?!";
+      } else if (cpLoss <= 200) {
+        badge = "?";
+      } else {
+        badge = "??";
+      }
+    }
+
     this.lastMove = moveToStr(match);
-    this.history.push({ fen: newFen, move: this.lastMove, isCapture });
+    this.history.push({
+      fen: newFen,
+      move: this.lastMove,
+      isCapture,
+      badge,
+      cpLoss: Math.max(0, cpLoss),
+      whiteCp: (b.side === "w" ? -1 : 1) * new ClientBoard(newFen).evaluate()
+    });
     this.historyIndex = this.history.length;
     this.loadPosition(newFen, false);
     this.updateMoveList();
+    this.updateEvalGraphAndAccuracy();
   }
 
   async checkEngineTurn() {
@@ -831,6 +866,7 @@ class ChessApp {
           this.currentAnalysis = data;
           this.updateAnalysisUI(data);
           this.updateArrow();
+          this.renderMultiPV();
         }
         this.engineStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
       }, 20);
@@ -945,10 +981,72 @@ class ChessApp {
     };
   }
 
+  renderMultiPV() {
+    if (!this.multiPvList) return;
+    const lines = clientSearchMultiPV(this.fen, Math.min(this.engineDepth, 4), 500, 3);
+    this.multiPvList.innerHTML = "";
+    lines.slice(1).forEach((line, idx) => {
+      const div = document.createElement("div");
+      div.className = "p-2 rounded-xl bg-surface-container-lowest/70 flex items-center justify-between text-[12px] font-mono-notation border border-[#2d3139]/30";
+      div.innerHTML = `
+        <div class="flex items-center gap-2 truncate">
+          <span class="text-[10px] text-on-surface-variant bg-surface-container-high px-1.5 py-0.5 rounded">#${idx + 2}</span>
+          <span class="text-on-surface font-semibold">${line.move}</span>
+          <span class="text-on-surface-variant truncate">${line.pv.slice(1).join(" ")}</span>
+        </div>
+        <span class="text-secondary-fixed-dim font-semibold">${line.evalText}</span>
+      `;
+      this.multiPvList.appendChild(div);
+    });
+  }
+
+  updateEvalGraphAndAccuracy() {
+    if (!this.evalGraphLine || !this.evalGraphArea) return;
+    const n = this.history.length;
+    if (n === 0) {
+      this.evalGraphLine.setAttribute("points", "0,28 300,28");
+      this.evalGraphArea.setAttribute("d", "M 0 28 L 300 28 Z");
+      if (this.accWhiteEl) this.accWhiteEl.textContent = "W: 100%";
+      if (this.accBlackEl) this.accBlackEl.textContent = "B: 100%";
+      return;
+    }
+
+    const pts = ["0,28"];
+    let wLoss = 0, wCount = 0, bLoss = 0, bCount = 0;
+    this.history.forEach((h, i) => {
+      const x = ((i + 1) / n) * 300;
+      const cp = Math.max(-800, Math.min(800, h.whiteCp || 0));
+      const y = 28 - (cp / 800) * 24;
+      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+      if (i % 2 === 0) {
+        wLoss += h.cpLoss || 0;
+        wCount++;
+      } else {
+        bLoss += h.cpLoss || 0;
+        bCount++;
+      }
+    });
+
+    this.evalGraphLine.setAttribute("points", pts.join(" "));
+    this.evalGraphArea.setAttribute("d", `M 0 28 L ${pts.join(" L ")} L 300 28 Z`);
+
+    const calcAcc = (avgLoss) => Math.max(10, Math.min(100, Math.round(100 * Math.exp(-0.0035 * avgLoss))));
+    if (this.accWhiteEl) this.accWhiteEl.textContent = `W: ${wCount ? calcAcc(wLoss / wCount) : 100}%`;
+    if (this.accBlackEl) this.accBlackEl.textContent = `B: ${bCount ? calcAcc(bLoss / bCount) : 100}%`;
+  }
+
   // ---------- Move Table ----------
 
   updateMoveList() {
     this.movesTbody.innerHTML = "";
+    const badgeColor = (b) => {
+      if (b === "★") return "text-emerald-400";
+      if (b === "?!") return "text-amber-400";
+      if (b === "?") return "text-orange-400";
+      if (b === "??") return "text-red-400";
+      return "text-on-surface-variant";
+    };
+
     for (let i = 0; i < this.history.length; i += 2) {
       const moveNum = Math.floor(i / 2) + 1;
       const whiteMove = this.history[i];
@@ -957,13 +1055,16 @@ class ChessApp {
       const tr = document.createElement("tr");
       tr.className = "border-b border-[#2d3139]/20 hover:bg-surface-container-high/40 transition-colors";
 
+      const wBadge = whiteMove.badge ? `<span class="ml-1 text-[10px] ${badgeColor(whiteMove.badge)}">${whiteMove.badge}</span>` : "";
+      const bBadge = blackMove && blackMove.badge ? `<span class="ml-1 text-[10px] ${badgeColor(blackMove.badge)}">${blackMove.badge}</span>` : "";
+
       tr.innerHTML = `
         <td class="py-1 px-2 text-on-surface-variant font-semibold w-10">${moveNum}.</td>
         <td class="py-1 px-2 cursor-pointer hover:text-primary ${this.historyIndex === i + 1 ? "text-primary font-bold" : "text-on-surface"}" data-step="${i + 1}">
-          ${whiteMove.move}
+          ${whiteMove.move}${wBadge}
         </td>
         <td class="py-1 px-2 cursor-pointer hover:text-primary ${blackMove && this.historyIndex === i + 2 ? "text-primary font-bold" : "text-on-surface"}" data-step="${i + 2}">
-          ${blackMove ? blackMove.move : ""}
+          ${blackMove ? blackMove.move + bBadge : ""}
         </td>
       `;
 

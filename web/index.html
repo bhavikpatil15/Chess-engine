@@ -347,6 +347,25 @@
                 </div>
               </div>
 
+              <!-- Candidate Lines #2 & #3 (Multi-PV) -->
+              <div id="multi-pv-list" class="flex flex-col gap-1.5"></div>
+
+              <!-- Evaluation Advantage Graph & Accuracy -->
+              <div class="mt-1 bg-surface-container rounded-xl p-3 border border-[#2d3139]/30">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-bold text-on-surface uppercase tracking-wider font-mono-notation">Advantage Graph</span>
+                  <div class="flex items-center gap-2 font-mono-notation text-[11px]">
+                    <span class="bg-[#efe8dd] text-[#111317] px-1.5 py-0.5 rounded font-bold" id="acc-white">W: 100%</span>
+                    <span class="bg-[#2a303e] text-[#e2e2e8] px-1.5 py-0.5 rounded font-bold border border-[#444c5a]" id="acc-black">B: 100%</span>
+                  </div>
+                </div>
+                <svg id="eval-graph-svg" viewBox="0 0 300 56" class="w-full h-14 bg-surface-container-lowest rounded-lg border border-[#2d3139]/30 overflow-hidden">
+                  <line x1="0" y1="28" x2="300" y2="28" stroke="#2d3139" stroke-width="1" stroke-dasharray="3,3" />
+                  <path id="eval-graph-area" d="M 0 28 L 300 28 Z" fill="rgba(255, 198, 101, 0.25)" />
+                  <polyline id="eval-graph-line" points="0,28 300,28" fill="none" stroke="#ffc665" stroke-width="1.8" />
+                </svg>
+              </div>
+
               <!-- Move History Notation Matrix -->
               <div class="mt-2 bg-surface-container rounded-xl p-3 border border-[#2d3139]/30">
                 <div class="flex items-center justify-between mb-2">
