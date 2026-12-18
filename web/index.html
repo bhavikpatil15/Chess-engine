@@ -116,12 +116,14 @@
           <span class="w-2 h-2 rounded-full bg-primary animate-pulse" id="header-pulse-dot"></span>
           <span id="header-depth-indicator">Depth: 6 ply</span>
         </div>
-        <div class="flex items-center gap-1 text-on-surface-variant">
-          <button id="btn-sound-toggle" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container hover:text-on-surface transition-colors" type="button" title="Toggle Sound">
-            <span class="material-symbols-outlined text-[18px]">volume_up</span>
+        <div class="flex items-center gap-1.5 text-on-surface-variant">
+          <button id="btn-sound-toggle" class="h-8 px-2.5 rounded-lg flex items-center gap-1.5 bg-surface-container hover:bg-surface-container-high hover:text-on-surface transition-colors text-[12px] font-semibold border border-[#2d3139]/40" type="button" title="Toggle Sound">
+            <span class="material-symbols-outlined text-[16px]">volume_up</span>
+            <span class="hidden sm:inline">Sound</span>
           </button>
-          <button id="btn-fen-dialog" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container hover:text-on-surface transition-colors" type="button" title="FEN Tools">
-            <span class="material-symbols-outlined text-[18px]">content_paste</span>
+          <button id="btn-fen-dialog" class="h-8 px-2.5 rounded-lg flex items-center gap-1.5 bg-surface-container hover:bg-surface-container-high hover:text-on-surface transition-colors text-[12px] font-semibold border border-[#2d3139]/40" type="button" title="Load or Copy FEN">
+            <span class="material-symbols-outlined text-[16px]">content_paste</span>
+            <span class="hidden sm:inline">Load FEN</span>
           </button>
         </div>
         <div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
